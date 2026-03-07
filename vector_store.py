@@ -10,7 +10,7 @@ import config_data as config
 
 class VectorStoreService(object):
     def __init__(self, embedding):
-        # 嵌入模型的传入
+        # 嵌入模型的传入，用于文本转向量的工作
         self.embedding = embedding
 
         self.vector_store = Chroma(

@@ -19,4 +19,7 @@ separators = ["\n\n", "\n", ".", "?", "!", "。", "？", "！", " ", ""]
 max_split_char_number = 1000    # 文本分割的阈值
 
 #
-similarity_threshold = 2
+similarity_threshold = 2        # 检索返回的匹配文档数量
+
+embedding_model_name = "text-embedding-v4"
+chat_model_name = "qwen3-max"

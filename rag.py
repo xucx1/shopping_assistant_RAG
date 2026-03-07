@@ -1,0 +1,67 @@
+# -*- coding: utf-8 -*-
+"""
+@Time    : 2026/3/7,16:27
+@Author  : xcx
+@File    : rag.py
+@Describe: 
+"""
+from langchain_community.chat_models import ChatTongyi
+from langchain_community.embeddings import DashScopeEmbeddings
+from langchain_core.documents import Document
+from langchain_core.output_parsers import StrOutputParser
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
+from langchain_core.runnables import RunnablePassthrough, RunnableWithMessageHistory
+from file_history_store import get_history
+
+from vector_store import VectorStoreService
+import config_data as config
+
+
+class RagService(object):
+    def __init__(self):
+        self.vector_service = VectorStoreService(
+            embedding=DashScopeEmbeddings(model=config.embedding_model_name)
+        )
+        self.prompt_template = ChatPromptTemplate.from_messages(
+            [
+                ("system", "以我提供的参考资料为主，简洁专业地回答问题，参考资料：{context}"),
+                ("system", "并且我提供用户的历史对话记录："),
+                MessagesPlaceholder("history"),
+                ("user", "请回答用户提问：{input}")
+            ]
+        )
+        self.chat_model = ChatTongyi(model=config.chat_model_name)
+        self.chain = self.__get_chain()
+
+
+
+    def __get_chain(self):
+        """获取最终的执行链"""
+        retriever = self.vector_service.get_retriever()
+
+        # 将retriever的输出转为str，整体作为字典传递给prompt
+        def format_func(docs: list[Document]):
+            if not docs:
+                return "无相关参考资料"
+            formatted_str = "["
+            for doc in docs:
+                formatted_str += f"文档片段：{doc.page_content}\n文档元数据：{doc.metadata}\n\n"
+            formatted_str += "]"
+            return formatted_str
+
+        chain = ({"input": RunnablePassthrough(), "context": retriever | format_func}
+                | self.prompt_template | self.chat_model | StrOutputParser())
+        # 创建一个新的链，对原有链增强功能，自动附加历史消息
+        conversation_chain = RunnableWithMessageHistory(
+            chain,
+            get_history,
+            input_messages_key="input",
+            history_messages_key="history"
+        )
+
+        return conversation_chain
+
+if __name__ == "__main__":
+    res = rag = RagService().chain.stream("我是NBA球员詹姆斯，为我推荐尺码")
+    for chunk in res:
+        print(chunk, end="", flush=True)
