@@ -10,7 +10,7 @@ from langchain_community.embeddings import DashScopeEmbeddings
 from langchain_core.documents import Document
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
-from langchain_core.runnables import RunnablePassthrough, RunnableWithMessageHistory
+from langchain_core.runnables import RunnablePassthrough, RunnableWithMessageHistory, RunnableLambda
 from file_history_store import get_history
 
 from vector_store import VectorStoreService
@@ -49,8 +49,15 @@ class RagService(object):
             formatted_str += "]"
             return formatted_str
 
-        chain = ({"input": RunnablePassthrough(), "context": retriever | format_func}
-                | self.prompt_template | self.chat_model | StrOutputParser())
+        def format_for_retriever(value: dict) -> str:
+            return value["input"]
+
+        def format_for_prompt(value):
+            new_value = {"input": value["input"]["input"], "context": value["context"],
+                         "history": value["input"]["history"]}
+            return new_value
+        chain = ({"input": RunnablePassthrough(), "context": RunnableLambda(format_for_retriever) | retriever | format_func}
+                | RunnableLambda(format_for_prompt) | self.prompt_template | self.chat_model | StrOutputParser())
         # 创建一个新的链，对原有链增强功能，自动附加历史消息
         conversation_chain = RunnableWithMessageHistory(
             chain,
@@ -62,6 +69,12 @@ class RagService(object):
         return conversation_chain
 
 if __name__ == "__main__":
-    res = rag = RagService().chain.stream("我是NBA球员詹姆斯，为我推荐尺码")
+    # session id配置，固定写法
+    session_config = {
+        "configurable": {
+            "session_id": "user_001"
+        }
+    }
+    res = RagService().chain.stream({"input": "春天穿什么颜色的衣服"}, session_config)
     for chunk in res:
         print(chunk, end="", flush=True)
